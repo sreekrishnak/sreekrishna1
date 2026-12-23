@@ -1,405 +1,190 @@
-
 <!DOCTYPE html>
 <html lang="en">
-
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-
-    <title>AI PPE Detection System</title>
+    <title>SafeVision AI - PPE Detection</title>
 
     <style>
-        * {
-            margin: 0;
-            padding: 0;
-            box-sizing: border-box;
-        }
+        * { box-sizing: border-box; }
 
         body {
+            margin: 0;
             font-family: Arial, sans-serif;
             background: #f1f5f9;
-            color: #1e293b;
-            min-height: 100vh;
+            color: #172033;
         }
 
         header {
-            background: #14213d;
+            background: #10243e;
             color: white;
-            padding: 25px 15px;
+            padding: 24px;
             text-align: center;
         }
 
-        header h1 {
-            font-size: 28px;
-            margin-bottom: 8px;
-        }
+        header h1 { margin: 0 0 8px; }
 
-        header p {
-            color: #cbd5e1;
-        }
-
-        .container {
-            max-width: 1100px;
-            margin: 30px auto;
-            padding: 20px;
-        }
-
-        .card {
-            background: white;
+        main {
+            max-width: 950px;
+            margin: 35px auto;
             padding: 25px;
-            border-radius: 12px;
-            box-shadow: 0 4px 15px rgba(0,0,0,0.08);
-            margin-bottom: 25px;
+            background: white;
+            border-radius: 14px;
+            box-shadow: 0 4px 18px #00000012;
         }
 
-        h2 {
-            margin-bottom: 20px;
-            color: #14213d;
-        }
-
-        .upload-area {
+        .upload {
             border: 2px dashed #94a3b8;
-            border-radius: 10px;
-            padding: 35px 15px;
+            padding: 30px;
             text-align: center;
-            background: #f8fafc;
+            border-radius: 12px;
         }
 
-        input[type="file"] {
-            margin-top: 15px;
-            max-width: 100%;
-        }
-
-        .button-container {
-            text-align: center;
-            margin-top: 20px;
-        }
+        input { margin: 18px 0; }
 
         button {
-            background: #2563eb;
+            background: #087e8b;
             color: white;
-            border: none;
-            padding: 13px 35px;
+            border: 0;
+            border-radius: 8px;
+            padding: 13px 25px;
             font-size: 16px;
-            border-radius: 8px;
             cursor: pointer;
-            transition: 0.3s;
         }
 
-        button:hover {
-            background: #1d4ed8;
-        }
+        button:disabled { opacity: 0.6; cursor: wait; }
 
-        button:disabled {
-            background: #94a3b8;
-            cursor: not-allowed;
-        }
-
-        .status {
-            text-align: center;
-            margin-top: 20px;
-            padding: 12px;
-            border-radius: 8px;
-            display: none;
-        }
-
-        .status.success {
-            display: block;
-            background: #dcfce7;
-            color: #166534;
-        }
-
-        .status.error {
-            display: block;
-            background: #fee2e2;
-            color: #991b1b;
-        }
-
-        .status.loading {
-            display: block;
-            background: #dbeafe;
-            color: #1e40af;
-        }
-
-        .image-grid {
+        .images {
             display: grid;
-            grid-template-columns: repeat(2, 1fr);
+            grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
             gap: 20px;
+            margin-top: 25px;
         }
 
-        .image-box {
-            background: #f8fafc;
-            padding: 15px;
-            border-radius: 10px;
-            text-align: center;
-            min-width: 0;
-        }
-
-        .image-box h3 {
-            margin-bottom: 15px;
-        }
-
-        .image-box img {
+        .images img {
             width: 100%;
-            max-height: 400px;
-            object-fit: contain;
-            border-radius: 8px;
-        }
-
-        .hidden {
-            display: none !important;
-        }
-
-        .summary {
-            display: grid;
-            grid-template-columns: repeat(2, 1fr);
-            gap: 15px;
-            margin-bottom: 20px;
-        }
-
-        .summary-box {
-            background: #eff6ff;
-            padding: 20px;
             border-radius: 10px;
-            text-align: center;
+            border: 1px solid #ddd;
         }
 
-        .summary-box h3 {
-            font-size: 28px;
-            color: #2563eb;
-            margin-bottom: 5px;
-        }
+        .panel { margin-top: 25px; }
 
-        .summary-box p {
-            color: #475569;
-        }
+        #status { margin-top: 18px; font-weight: bold; }
 
-        .detection-item {
+        pre {
             background: #f1f5f9;
-            border-left: 4px solid #2563eb;
-            padding: 14px;
-            margin-bottom: 10px;
-            border-radius: 5px;
-        }
-
-        .detection-item strong {
-            color: #14213d;
-            text-transform: capitalize;
-        }
-
-        .no-results {
-            color: #64748b;
-            text-align: center;
             padding: 15px;
-        }
-
-        footer {
-            background: #14213d;
-            color: white;
-            text-align: center;
-            padding: 20px;
-            margin-top: 40px;
-        }
-
-        @media (max-width: 700px) {
-
-            .image-grid {
-                grid-template-columns: 1fr;
-            }
-
-            .container {
-                padding: 12px;
-            }
-
-            header h1 {
-                font-size: 22px;
-            }
-
-            .card {
-                padding: 18px;
-            }
+            border-radius: 8px;
+            white-space: pre-wrap;
         }
     </style>
-
 </head>
 
 <body>
-
-    <!-- HEADER -->
-
-    <header>
-
-        <h1>AI-Based PPE Detection System</h1>
-
-        <p>
-            YOLO26m Powered Personal Protective Equipment Detection
-        </p>
-
-    </header>
-
-
-    <main class="container">
-
-        <!-- UPLOAD SECTION -->
-
-        <section class="card">
-
-            <h2>Upload Safety Image</h2>
-
-            <div class="upload-area">
-
-                <p>Select an image to detect Personal Protective Equipment.</p>
-
-                <input
-                    type="file"
-                    id="imageInput"
-                    accept="image/*"
-                >
-
-            </div>
-
-            <div class="button-container">
-
-                <button id="detectButton">
-                    Detect PPE
-                </button>
-
-            </div>
-
-            <p id="status" class="status"></p>
-
-        </section>
-
-
-        <!-- IMAGE PREVIEW SECTION -->
-
-        <section class="card">
-
-            <h2>Image Results</h2>
-
-            <div class="image-grid">
-
-                <div class="image-box">
-
-                    <h3>Original Image</h3>
-
-                    <img
-                        id="previewImage"
-                        class="hidden"
-                        alt="Original uploaded image"
-                    >
-
-                    <p id="previewPlaceholder">
-                        Original image will appear here.
-                    </p>
-
-                </div>
-
-
-                <div class="image-box">
-
-                    <h3>Detected PPE Image</h3>
-
-                    <img
-                        id="resultImage"
-                        class="hidden"
-                        alt="PPE detection output"
-                    >
-
-                    <p id="resultPlaceholder">
-                        Detection result will appear here.
-                    </p>
-
-                </div>
-
-            </div>
-
-        </section>
-
-
-        <!-- DETECTION SUMMARY -->
-
-        <section id="results" class="card hidden">
-
-            <h2>Detection Summary</h2>
-
-            <div class="summary">
-
-                <div class="summary-box">
-
-                    <h3 id="totalDetections">0</h3>
-
-                    <p>Total Detections</p>
-
-                </div>
-
-
-                <div class="summary-box">
-
-                    <h3 id="classTypes">0</h3>
-
-                    <p>PPE Types Detected</p>
-
-                </div>
-
-            </div>
-
-
-            <h2>Detected Objects</h2>
-
-            <div id="detectionList">
-
-                <p class="no-results">
-                    No detections available.
-                </p>
-
-            </div>
-
-        </section>
-
-
-    </main>
-
-
-    <!-- FOOTER -->
-
-    <footer>
-
-        <p>
-            AI-Based PPE Detection System | YOLO26m
-        </p>
-
-        <p>
-            Powered by Artificial Intelligence and Computer Vision
-        </p>
-
-    </footer>
-
-
-    <!-- JAVASCRIPT -->
-
-    <script src="{{ url_for('static', filename='script.js') }}"></script>
-
-    <script>
-        // Update placeholders when images appear
-        const preview = document.getElementById("previewImage");
-        const output = document.getElementById("resultImage");
-
-        const previewPlaceholder =
-            document.getElementById("previewPlaceholder");
-
-        const resultPlaceholder =
-            document.getElementById("resultPlaceholder");
-
-        preview.addEventListener("load", function () {
-            previewPlaceholder.classList.add("hidden");
+<header>
+    <h1>SafeVision AI</h1>
+    <p>Personal Protective Equipment Detection System</p>
+</header>
+
+<main>
+    <h2>Upload an Image</h2>
+    <p>Select an image to detect helmets, masks, gloves, safety vests and shoes.</p>
+
+    <div class="upload">
+        <input type="file" id="imageInput" accept="image/*">
+        <br>
+        <button id="detectButton" onclick="detectPPE()">Detect PPE</button>
+    </div>
+
+    <p id="status"></p>
+
+    <div class="images">
+        <div>
+            <h3>Original Image</h3>
+            <img id="originalImage" alt="Original image preview" hidden>
+        </div>
+
+        <div>
+            <h3>Detection Result</h3>
+            <img id="resultImage" alt="PPE detection result" hidden>
+        </div>
+    </div>
+
+    <div class="panel">
+        <h3>Detection Details</h3>
+        <pre id="results">Your detection results will appear here.</pre>
+    </div>
+</main>
+
+<script>
+const input = document.getElementById("imageInput");
+
+input.addEventListener("change", function () {
+    const file = input.files[0];
+    if (!file) return;
+
+    document.getElementById("originalImage").src =
+        URL.createObjectURL(file);
+
+    document.getElementById("originalImage").hidden = false;
+    document.getElementById("resultImage").hidden = true;
+    document.getElementById("results").textContent =
+        "Ready to detect PPE.";
+});
+
+async function detectPPE() {
+    const file = input.files[0];
+
+    if (!file) {
+        alert("Please select an image first.");
+        return;
+    }
+
+    const button = document.getElementById("detectButton");
+    const status = document.getElementById("status");
+
+    button.disabled = true;
+    status.textContent = "Detecting PPE... Please wait.";
+
+    const formData = new FormData();
+    formData.append("image", file);
+
+    try {
+        const response = await fetch("/detect", {
+            method: "POST",
+            body: formData
         });
 
-        output.addEventListener("load", function () {
-            resultPlaceholder.classList.add("hidden");
-        });
-    </script>
+        const data = await response.json();
 
+        if (!response.ok || !data.success) {
+            throw new Error(data.error || "Detection failed.");
+        }
+
+        const imageData =
+            data.image || data.annotated_image ||
+            data.result_image || data.image_base64;
+
+        if (imageData) {
+            document.getElementById("resultImage").src =
+                imageData.startsWith("data:")
+                ? imageData
+                : "data:image/jpeg;base64," + imageData;
+
+            document.getElementById("resultImage").hidden = false;
+        }
+
+        document.getElementById("results").textContent =
+            JSON.stringify(data.detections || data.counts || data, null, 2);
+
+        status.textContent = "Detection completed successfully.";
+
+    } catch (error) {
+        status.textContent = "Error: " + error.message;
+    } finally {
+        button.disabled = false;
+    }
+}
+</script>
 </body>
-
 </html>

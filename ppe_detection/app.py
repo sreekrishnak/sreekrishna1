@@ -2,14 +2,12 @@
 import os
 import io
 import base64
-from pathlib import Path
 from collections import Counter
 
 import cv2
 import numpy as np
-import torch
 
-from flask import Flask, request, jsonify
+from flask import Flask, request, jsonify, render_template
 from flask_cors import CORS
 from ultralytics import YOLO
 
@@ -19,85 +17,70 @@ from ultralytics import YOLO
 # ==========================================
 
 app = Flask(__name__)
-
 CORS(app)
 
 app.config["MAX_CONTENT_LENGTH"] = 4 * 1024 * 1024
 
+BASE_DIR = os.path.dirname(os.path.abspath(__file__))
+MODEL_PATH = os.path.join(BASE_DIR, "best.pt")
 
 # ==========================================
-# YOLO MODEL CONFIGURATION
+# PPE CLASS NAMES
 # ==========================================
 
-BASE_DIR = Path(__file__).resolve().parent
-
-MODEL_PATH = BASE_DIR / "best.pt"
-
-DEVICE = "cpu"
-
-CONFIDENCE = 0.25
-
-IMAGE_SIZE = 640
-
-torch.set_num_threads(2)
-
-# Detect PPE classes 0-4
-ALLOWED_CLASSES = {
-    0: "gloves",
-    1: "helmet",
-    2: "mask",
-    3: "safety vest",
-    4: "shoe"
+PPE_CLASSES = {
+    0: "Gloves",
+    1: "Helmet",
+    2: "Mask",
+    3: "Safety Vest",
+    4: "Shoe"
 }
-
 
 # ==========================================
 # LOAD YOLO MODEL
 # ==========================================
 
-if not MODEL_PATH.exists():
+if not os.path.exists(MODEL_PATH):
     raise FileNotFoundError(
-        f"YOLO model not found: {MODEL_PATH}"
+        f"Model file not found: {MODEL_PATH}"
     )
 
-print("Loading YOLO model...")
+model = YOLO(MODEL_PATH)
 
-model = YOLO(str(MODEL_PATH))
-
-print("YOLO model loaded successfully!")
+print("===================================")
+print("PPE DETECTION MODEL LOADED")
+print("MODEL CLASSES:", model.names)
+print("NUMBER OF CLASSES:", len(model.names))
+print("===================================")
 
 
 # ==========================================
-# HOME ROUTE
+# HOME PAGE
 # ==========================================
 
-@app.route("/", methods=["GET"])
+@app.route("/")
 def home():
+    return render_template("index.html")
 
+
+# ==========================================
+# API STATUS
+# ==========================================
+
+@app.route("/health", methods=["GET"])
+@app.route("/api", methods=["GET"])
+def health():
     return jsonify({
         "success": True,
         "message": "PPE Detection API is running",
         "model": "YOLO26m",
-        "device": DEVICE
+        "device": "cpu",
+        "classes": PPE_CLASSES
     })
 
 
 # ==========================================
-# HEALTH CHECK
-# ==========================================
-
-@app.route("/health", methods=["GET"])
-def health():
-
-    return jsonify({
-        "success": True,
-        "status": "healthy",
-        "model_loaded": model is not None
-    })
-
-
-# ==========================================
-# PPE DETECTION ROUTE
+# PPE DETECTION
 # ==========================================
 
 @app.route("/detect", methods=["POST"])
@@ -105,37 +88,26 @@ def detect():
 
     try:
 
-        # Check image upload
         if "image" not in request.files:
-
             return jsonify({
                 "success": False,
-                "error": "No image uploaded"
+                "message": "No image uploaded"
             }), 400
 
-        file = request.files["image"]
+        image_file = request.files["image"]
 
-        if file.filename == "":
-
+        if image_file.filename == "":
             return jsonify({
                 "success": False,
-                "error": "No image selected"
+                "message": "Please select an image"
             }), 400
 
-        # Read image bytes
-        image_bytes = file.read()
+        # Read uploaded image
+        image_bytes = image_file.read()
 
-        if not image_bytes:
-
-            return jsonify({
-                "success": False,
-                "error": "Empty image file"
-            }), 400
-
-        # Decode image
         image_array = np.frombuffer(
             image_bytes,
-            np.uint8
+            dtype=np.uint8
         )
 
         image = cv2.imdecode(
@@ -144,32 +116,30 @@ def detect():
         )
 
         if image is None:
-
             return jsonify({
                 "success": False,
-                "error": "Invalid image format"
+                "message": "Invalid image file"
             }), 400
 
         # ==================================
-        # YOLO PREDICTION
+        # RUN YOLO DETECTION
         # ==================================
 
         results = model.predict(
             source=image,
-            imgsz=IMAGE_SIZE,
-            conf=CONFIDENCE,
-            device=DEVICE,
+            conf=0.15,
+            iou=0.45,
+            imgsz=640,
             verbose=False
         )
 
         result = results[0]
 
         detections = []
-
         class_counts = Counter()
 
         # ==================================
-        # EXTRACT DETECTIONS
+        # PROCESS ALL DETECTIONS
         # ==================================
 
         if result.boxes is not None:
@@ -178,77 +148,70 @@ def detect():
 
                 class_id = int(box.cls[0].item())
 
-                # Ignore glasses and cap
-                if class_id not in ALLOWED_CLASSES:
-                    continue
-
-                class_name = ALLOWED_CLASSES[class_id]
-
                 confidence = float(
                     box.conf[0].item()
-                ) * 100
-
-                coordinates = (
-                    box.xyxy[0]
-                    .cpu()
-                    .numpy()
-                    .tolist()
                 )
 
+                # Use the actual model class name
+                class_name = model.names.get(
+                    class_id,
+                    f"Class {class_id}"
+                )
+
+                class_name = str(class_name)
+
+                # Bounding box coordinates
                 x1, y1, x2, y2 = map(
-                    int, coordinates
+                    int,
+                    box.xyxy[0].tolist()
                 )
 
                 detections.append({
-
-                    "class": class_name,
-
                     "class_id": class_id,
-
+                    "class_name": class_name,
                     "confidence": round(
-                        confidence, 2
+                        confidence * 100, 2
                     ),
-
                     "box": {
                         "x1": x1,
                         "y1": y1,
                         "x2": x2,
                         "y2": y2
                     }
-
                 })
 
                 class_counts[class_name] += 1
 
         # ==================================
-        # GENERATE ANNOTATED IMAGE
+        # ANNOTATED IMAGE
         # ==================================
 
         annotated_image = result.plot()
 
-        # Encode image as JPEG
         success, buffer = cv2.imencode(
             ".jpg",
-            annotated_image,
-            [cv2.IMWRITE_JPEG_QUALITY, 85]
+            annotated_image
         )
 
         if not success:
+            raise ValueError(
+                "Could not encode annotated image"
+            )
 
-            return jsonify({
-                "success": False,
-                "error": "Unable to encode result image"
-            }), 500
-
-        # Convert to Base64
         image_base64 = base64.b64encode(
-            buffer.tobytes()
+            buffer
         ).decode("utf-8")
 
-        image_data = (
-            "data:image/jpeg;base64,"
-            + image_base64
-        )
+        # ==================================
+        # CLASS SUMMARY
+        # ==================================
+
+        summary = {
+            class_name: class_counts.get(
+                class_name, 0
+            )
+            for class_name in PPE_CLASSES.values()
+        }
 
         # ==================================
         # API RESPONSE
@@ -258,51 +221,47 @@ def detect():
 
             "success": True,
 
-            "image": image_data,
+            "message": "PPE detection completed",
+
+            "model": "YOLO26m",
 
             "total_detections": len(detections),
 
             "detections": detections,
 
-            "class_counts": dict(class_counts),
+            "class_counts": summary,
 
-            "classes": list(ALLOWED_CLASSES.values()),
+            "annotated_image": (
+                "data:image/jpeg;base64,"
+                + image_base64
+            )
 
-            "device": DEVICE
-
-        }), 200
+        })
 
     except Exception as e:
 
-        print("Detection Error:", str(e))
+        print("DETECTION ERROR:", str(e))
 
         return jsonify({
-
             "success": False,
-
-            "error": str(e)
-
+            "message": str(e)
         }), 500
 
 
 # ==========================================
-# FILE SIZE ERROR
+# ERROR HANDLERS
 # ==========================================
 
 @app.errorhandler(413)
 def file_too_large(error):
-
     return jsonify({
-
         "success": False,
-
-        "error": "Image size must be less than 4 MB"
-
+        "message": "Image size must be below 4 MB"
     }), 413
 
 
 # ==========================================
-# LOCAL EXECUTION
+# START APPLICATION
 # ==========================================
 
 if __name__ == "__main__":
