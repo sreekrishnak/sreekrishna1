@@ -1,25 +1,15 @@
 
 // ==========================================
-// PPE DETECTION SYSTEM - FRONTEND
-// YOLO26m + FLASK API
+// PPE VISION AI - FRONTEND
+// YOLO26m + FLASK
 // ==========================================
 
-
-// ==========================================
 // API CONFIGURATION
-// ==========================================
+// For separately hosted Flask backend, enter its URL here.
+// Example: https://your-backend.example.com
+const API_BASE_URL = "http://127.0.0.1:5000";
 
-// When frontend and backend are deployed together on Vercel:
-const API_BASE_URL = "";
-
-// API endpoint configured through Vercel routing
-const DETECT_ENDPOINT = `${API_BASE_URL}/api/detect`;
-
-
-// If you host Flask separately, change the above settings:
-// const API_BASE_URL = "https://your-backend-url.com";
-// const DETECT_ENDPOINT = `${API_BASE_URL}/detect`;
-
+const DETECT_ENDPOINT = `${API_BASE_URL}/detect`;
 
 // ==========================================
 // HTML ELEMENTS
@@ -31,128 +21,100 @@ const resultImage = document.getElementById("resultImage");
 const detectButton = document.getElementById("detectButton");
 const statusText = document.getElementById("status");
 
-const detectionResults =
-    document.getElementById("detectionResults");
+const totalElement = document.getElementById("total");
+const categoriesElement = document.getElementById("categories");
+const averageElement = document.getElementById("average");
 
-const totalDetections =
-    document.getElementById("totalDetections");
-
+const detectionsElement = document.getElementById("detections");
+const placeholder = document.getElementById("placeholder");
+const downloadButton = document.getElementById("downloadButton");
+const dropArea = document.getElementById("dropArea");
 
 // ==========================================
-// CONFIGURATION
+// VARIABLES
 // ==========================================
 
 const MAX_FILE_SIZE = 4 * 1024 * 1024;
 
 let selectedImage = null;
 
-
 // ==========================================
 // STATUS MESSAGE
 // ==========================================
 
-function updateStatus(message, type = "info") {
-
-    if (!statusText) return;
-
+function updateStatus(message) {
     statusText.textContent = message;
-
-    statusText.className = type;
-
 }
-
 
 // ==========================================
 // IMAGE PREVIEW
 // ==========================================
 
-if (imageInput) {
+function handleImage(file) {
 
-    imageInput.addEventListener("change", function () {
+    if (!file) return;
 
-        const file = imageInput.files[0];
+    if (!file.type.startsWith("image/")) {
+        updateStatus("Please select a valid image.");
+        return;
+    }
 
-        if (!file) return;
+    if (file.size > MAX_FILE_SIZE) {
+        updateStatus("Image size must be less than 4 MB.");
+        return;
+    }
 
+    selectedImage = file;
 
-        // Validate image type
-        if (!file.type.startsWith("image/")) {
+    const imageURL = URL.createObjectURL(file);
 
-            updateStatus(
-                "Please select a valid image.",
-                "error"
-            );
+    previewImage.src = imageURL;
+    previewImage.style.display = "block";
 
-            imageInput.value = "";
+    resultImage.style.display = "none";
+    placeholder.style.display = "flex";
 
-            return;
-        }
+    downloadButton.style.display = "none";
 
+    totalElement.textContent = "0";
+    categoriesElement.textContent = "0";
+    averageElement.textContent = "0%";
 
-        // Validate image size
-        if (file.size > MAX_FILE_SIZE) {
+    detectionsElement.innerHTML =
+        "<p>No detections available yet.</p>";
 
-            updateStatus(
-                "Image size must be less than 4 MB.",
-                "error"
-            );
+    detectButton.disabled = false;
 
-            imageInput.value = "";
-
-            return;
-        }
-
-
-        selectedImage = file;
-
-
-        // Display preview
-        const imageURL = URL.createObjectURL(file);
-
-        if (previewImage) {
-
-            previewImage.src = imageURL;
-
-            previewImage.style.display = "block";
-        }
-
-
-        // Clear previous result
-        if (resultImage) {
-
-            resultImage.src = "";
-
-            resultImage.style.display = "none";
-        }
-
-
-        if (detectionResults) {
-
-            detectionResults.innerHTML = "";
-        }
-
-
-        if (totalDetections) {
-
-            totalDetections.textContent = "";
-        }
-
-
-        if (detectButton) {
-
-            detectButton.disabled = false;
-        }
-
-
-        updateStatus(
-            "Image uploaded successfully. Ready for detection.",
-            "success"
-        );
-
-    });
-
+    updateStatus("Image uploaded successfully. Ready for detection.");
 }
 
+imageInput.addEventListener("change", function () {
+    handleImage(imageInput.files[0]);
+});
+
+// ==========================================
+// DRAG AND DROP
+// ==========================================
+
+dropArea.addEventListener("dragover", function (event) {
+    event.preventDefault();
+    dropArea.classList.add("drag-over");
+});
+
+dropArea.addEventListener("dragleave", function () {
+    dropArea.classList.remove("drag-over");
+});
+
+dropArea.addEventListener("drop", function (event) {
+
+    event.preventDefault();
+
+    dropArea.classList.remove("drag-over");
+
+    const file = event.dataTransfer.files[0];
+
+    handleImage(file);
+});
 
 // ==========================================
 // DISPLAY DETECTION RESULTS
@@ -160,117 +122,93 @@ if (imageInput) {
 
 function displayResults(data) {
 
-    // Display annotated image
-    if (resultImage && data.image) {
+    const detections = data.detections || [];
 
-        resultImage.src = data.image;
+    // Annotated image
+    resultImage.src = data.image;
+    resultImage.style.display = "block";
 
-        resultImage.style.display = "block";
+    placeholder.style.display = "none";
+
+    // Download image
+    downloadButton.href = data.image;
+    downloadButton.style.display = "inline-block";
+
+    // Total detections
+    totalElement.textContent =
+        data.total_detections ?? detections.length;
+
+    // Unique PPE categories
+    const uniqueClasses = [
+        ...new Set(detections.map(item => item.class))
+    ];
+
+    categoriesElement.textContent = uniqueClasses.length;
+
+    // Average confidence
+    const averageConfidence = detections.length
+        ? detections.reduce(
+            (sum, item) => sum + Number(item.confidence), 0
+        ) / detections.length
+        : 0;
+
+    averageElement.textContent =
+        averageConfidence.toFixed(2) + "%";
+
+    // Detection details
+    detectionsElement.innerHTML = "";
+
+    if (detections.length === 0) {
+
+        detectionsElement.innerHTML =
+            "<p>No PPE objects detected.</p>";
+
+        return;
     }
 
+    detections.forEach(function (item) {
 
-    // Display total detections
-    if (totalDetections) {
+        const card = document.createElement("div");
 
-        totalDetections.textContent =
-            `Total Detections: ${data.total_detections}`;
-    }
+        card.className = "detection-item";
 
+        const name = document.createElement("h3");
+        name.textContent = item.class;
 
-    // Display individual detections
-    if (detectionResults) {
+        const confidence = document.createElement("p");
+        confidence.textContent =
+            "Confidence: " + item.confidence + "%";
 
-        detectionResults.innerHTML = "";
+        card.appendChild(name);
+        card.appendChild(confidence);
 
-        if (!data.detections || data.detections.length === 0) {
-
-            detectionResults.textContent =
-                "No PPE objects detected.";
-
-            return;
-        }
-
-
-        data.detections.forEach(function (item) {
-
-            const resultItem = document.createElement("div");
-
-            resultItem.className = "detection-item";
-
-            resultItem.textContent =
-                `${item.class} - ${item.confidence}% confidence`;
-
-            detectionResults.appendChild(resultItem);
-
-        });
-
-    }
-
-}
-
-
-// ==========================================
-// PPE CLASS COUNTS
-// ==========================================
-
-function displayClassCounts(counts) {
-
-    if (!detectionResults || !counts) return;
-
-    const heading = document.createElement("h3");
-
-    heading.textContent = "PPE Detection Summary";
-
-    detectionResults.appendChild(heading);
-
-
-    Object.entries(counts).forEach(function ([name, count]) {
-
-        const item = document.createElement("p");
-
-        item.textContent = `${name}: ${count}`;
-
-        detectionResults.appendChild(item);
+        detectionsElement.appendChild(card);
 
     });
 
 }
 
-
 // ==========================================
-// DETECTION FUNCTION
+// RUN PPE DETECTION
 // ==========================================
 
 async function detectPPE() {
 
     if (!selectedImage) {
-
-        updateStatus(
-            "Please upload an image first.",
-            "error"
-        );
-
+        updateStatus("Please upload an image first.");
         return;
     }
 
+    detectButton.disabled = true;
+
+    updateStatus("Detecting PPE... Please wait.");
 
     try {
 
-        detectButton.disabled = true;
-
-        updateStatus(
-            "Detecting PPE... Please wait.",
-            "loading"
-        );
-
-
-        // Create FormData
         const formData = new FormData();
 
         formData.append("image", selectedImage);
 
-
-        // Send image to Flask backend
         const response = await fetch(
             DETECT_ENDPOINT,
             {
@@ -279,53 +217,28 @@ async function detectPPE() {
             }
         );
 
-
-        // Read server response
         const data = await response.json();
 
-
-        // Check response
         if (!response.ok || !data.success) {
-
             throw new Error(
                 data.error || "PPE detection failed."
             );
         }
 
-
-        // Display annotated image and results
         displayResults(data);
 
-
-        // Display class counts
-        displayClassCounts(data.class_counts);
-
-
-        // Success message
         updateStatus(
-            `Detection completed successfully! ${data.total_detections} objects detected.`,
-            "success"
+            "Detection completed successfully! " +
+            data.total_detections + " objects detected."
         );
 
-
-        // Console output
         console.log("PPE Detection Results:", data);
-
-        console.log("Total Detections:", data.total_detections);
-
-        console.log("Class Counts:", data.class_counts);
-
-        console.log("Device:", data.device);
-
 
     } catch (error) {
 
-        console.error("PPE Detection Error:", error);
+        console.error("Detection Error:", error);
 
-        updateStatus(
-            "Error: " + error.message,
-            "error"
-        );
+        updateStatus("Error: " + error.message);
 
     } finally {
 
@@ -335,39 +248,20 @@ async function detectPPE() {
 
 }
 
-
 // ==========================================
-// DETECT BUTTON EVENT
+// BUTTON EVENT
 // ==========================================
 
-if (detectButton) {
-
-    detectButton.addEventListener(
-        "click",
-        detectPPE
-    );
-
-    detectButton.disabled = true;
-
-}
-
+detectButton.addEventListener("click", detectPPE);
 
 // ==========================================
 // INITIALIZATION
 // ==========================================
 
-if (previewImage) {
+previewImage.style.display = "none";
+resultImage.style.display = "none";
+downloadButton.style.display = "none";
 
-    previewImage.style.display = "none";
+detectButton.disabled = true;
 
-}
-
-if (resultImage) {
-
-    resultImage.style.display = "none";
-
-}
-
-console.log(
-    "PPE Detection Frontend Loaded Successfully!"
-);
+console.log("PPE Vision AI Frontend Loaded Successfully!");
