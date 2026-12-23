@@ -4,286 +4,250 @@
 // YOLO26m + RENDER API
 // ==========================================
 
-// Render Backend API URL
-const API_URL =
-    "https://sree-krishna-ppe-detectionfrom-flask.onrender.com";
+// Render backend URL
+const API_URL = "https://sree-krishna-ppe-detectionfrom-flask.onrender.com";
 
-// ==========================================
-// HTML ELEMENTS
-// ==========================================
-
+// HTML elements
 const imageInput = document.getElementById("imageInput");
 const previewImage = document.getElementById("previewImage");
-const resultImage = document.getElementById("resultImage");
 const detectButton = document.getElementById("detectButton");
 const statusText = document.getElementById("status");
 
-// Optional result elements
-const resultsContainer = document.getElementById("results");
+const resultImage = document.getElementById("resultImage");
+const results = document.getElementById("results");
 const totalDetections = document.getElementById("totalDetections");
+const classTypes = document.getElementById("classTypes");
 const detectionList = document.getElementById("detectionList");
 
+// Maximum image size: 4 MB
+const MAX_FILE_SIZE = 4 * 1024 * 1024;
+
+// Store selected image
+let selectedFile = null;
+
+
 // ==========================================
-// IMAGE UPLOAD AND PREVIEW
+// SHOW STATUS MESSAGE
 // ==========================================
 
-if (imageInput) {
-
-    imageInput.addEventListener("change", function () {
-
-        const file = this.files[0];
-
-        if (!file) return;
-
-        // Validate image type
-        if (!file.type.startsWith("image/")) {
-            showStatus("Please select a valid image.", "error");
-            this.value = "";
-            return;
-        }
-
-        // Validate image size (4 MB)
-        if (file.size > 4 * 1024 * 1024) {
-            showStatus("Image size must be less than 4 MB.", "error");
-            this.value = "";
-            return;
-        }
-
-        const reader = new FileReader();
-
-        reader.onload = function (event) {
-
-            if (previewImage) {
-                previewImage.src = event.target.result;
-                previewImage.style.display = "block";
-            }
-
-            if (resultImage) {
-                resultImage.src = "";
-                resultImage.style.display = "none";
-            }
-
-            if (resultsContainer) {
-                resultsContainer.style.display = "none";
-            }
-
-            showStatus("Image uploaded successfully. Ready for detection.", "success");
-        };
-
-        reader.readAsDataURL(file);
-
-    });
-
+function showStatus(message, type) {
+    statusText.textContent = message;
+    statusText.className = "status " + type;
 }
 
+
 // ==========================================
-// PPE DETECTION
+// IMAGE INPUT CHANGE
 // ==========================================
 
-if (detectButton) {
+imageInput.addEventListener("change", function () {
 
-    detectButton.addEventListener("click", async function () {
+    const file = imageInput.files[0];
 
-        const file = imageInput?.files[0];
+    if (!file) {
+        return;
+    }
 
-        if (!file) {
-            showStatus("Please upload an image first.", "error");
-            return;
+    // Check image format
+    if (!file.type.startsWith("image/")) {
+        showStatus("Please select a valid image.", "error");
+        imageInput.value = "";
+        return;
+    }
+
+    // Check image size
+    if (file.size > MAX_FILE_SIZE) {
+        showStatus("Image size must be less than 4 MB.", "error");
+        imageInput.value = "";
+        return;
+    }
+
+    selectedFile = file;
+
+    // Preview selected image
+    const reader = new FileReader();
+
+    reader.onload = function (event) {
+        previewImage.src = event.target.result;
+        previewImage.classList.remove("hidden");
+    };
+
+    reader.readAsDataURL(file);
+
+    // Reset previous results
+    resultImage.src = "";
+    resultImage.classList.add("hidden");
+
+    results.classList.add("hidden");
+
+    showStatus("Image uploaded successfully. Click Detect PPE.", "success");
+});
+
+
+// ==========================================
+// DETECT BUTTON
+// ==========================================
+
+detectButton.addEventListener("click", async function () {
+
+    if (!selectedFile) {
+        showStatus("Please upload an image first.", "error");
+        return;
+    }
+
+    // Disable button during detection
+    detectButton.disabled = true;
+    detectButton.textContent = "Detecting...";
+
+    showStatus("Processing image. Please wait...", "loading");
+
+    try {
+
+        // Create form data
+        const formData = new FormData();
+
+        formData.append("image", selectedFile);
+
+        // Send image to Render backend
+        const response = await fetch(`${API_URL}/detect`, {
+            method: "POST",
+            body: formData
+        });
+
+        // Convert response to JSON
+        const data = await response.json();
+
+        if (!response.ok || !data.success) {
+            throw new Error(data.error || "Detection failed.");
         }
 
-        if (file.size > 4 * 1024 * 1024) {
-            showStatus("Image size must be less than 4 MB.", "error");
-            return;
-        }
+        // Display detection results
+        displayResults(data);
 
-        // Disable button during detection
-        detectButton.disabled = true;
-        detectButton.textContent = "Detecting...";
+        showStatus("PPE detection completed successfully!", "success");
 
-        showStatus("Connecting to YOLO26m API...", "loading");
+    } catch (error) {
 
-        try {
+        console.error("Detection Error:", error);
 
-            // Prepare image
-            const formData = new FormData();
+        showStatus(
+            "Error: " + error.message +
+            " Please try again.",
+            "error"
+        );
 
-            formData.append("image", file);
+    } finally {
 
-            showStatus("Detecting PPE objects. Please wait...", "loading");
+        // Enable button again
+        detectButton.disabled = false;
+        detectButton.textContent = "Detect PPE";
+    }
+});
 
-            // Send image to Render API
-            const response = await fetch(`${API_URL}/detect`, {
-
-                method: "POST",
-
-                body: formData
-
-            });
-
-            const result = await response.json();
-
-            // Check API response
-            if (!response.ok || !result.success) {
-
-                throw new Error(
-                    result.error || "PPE detection failed."
-                );
-
-            }
-
-            // ==================================
-            // DISPLAY ANNOTATED IMAGE
-            // ==================================
-
-            if (resultImage && result.image) {
-
-                resultImage.src = result.image;
-                resultImage.style.display = "block";
-
-            }
-
-            // ==================================
-            // DISPLAY DETECTION RESULTS
-            // ==================================
-
-            displayResults(result);
-
-            showStatus("PPE detection completed successfully!", "success");
-
-        } catch (error) {
-
-            console.error("Detection Error:", error);
-
-            showStatus(
-                "Error: " + error.message,
-                "error"
-            );
-
-        } finally {
-
-            // Enable button again
-            detectButton.disabled = false;
-            detectButton.textContent = "Detect";
-
-        }
-
-    });
-
-}
 
 // ==========================================
 // DISPLAY DETECTION RESULTS
 // ==========================================
 
-function displayResults(result) {
+function displayResults(data) {
 
-    const detections = result.detections || [];
+    const detections = data.detections || [];
+
+    // Display annotated image
+    if (data.image) {
+        resultImage.src = data.image;
+        resultImage.classList.remove("hidden");
+    }
 
     // Total detections
-    if (totalDetections) {
+    totalDetections.textContent = data.total_detections ?? detections.length;
 
-        totalDetections.textContent =
-            result.total_detections ?? detections.length;
+    // Number of different detected classes
+    classTypes.textContent = new Set(
+        detections.map(item => item.class)
+    ).size;
 
+    // Clear previous detection list
+    detectionList.innerHTML = "";
+
+    // Check whether objects were detected
+    if (detections.length === 0) {
+
+        detectionList.innerHTML =
+            "<p>No PPE objects detected in this image.</p>";
+
+    } else {
+
+        detections.forEach(function (item, index) {
+
+            const detectionItem = document.createElement("div");
+
+            detectionItem.className = "detection-item";
+
+            const className = document.createElement("span");
+            className.textContent = item.class || "Unknown";
+
+            const confidence = document.createElement("span");
+
+            const confidenceValue = Number(item.confidence || 0);
+
+            confidence.textContent =
+                (confidenceValue * 100).toFixed(2) + "%";
+
+            detectionItem.appendChild(className);
+            detectionItem.appendChild(confidence);
+
+            detectionList.appendChild(detectionItem);
+        });
     }
 
-    // Detection list
-    if (detectionList) {
-
-        detectionList.innerHTML = "";
-
-        if (detections.length === 0) {
-
-            detectionList.textContent =
-                "No PPE objects detected.";
-
-        } else {
-
-            detections.forEach(function (item) {
-
-                const div = document.createElement("div");
-
-                div.className = "detection-item";
-
-                const name = document.createElement("strong");
-                name.textContent = item.class;
-
-                const confidence = document.createElement("span");
-                confidence.textContent =
-                    ` - ${item.confidence}% confidence`;
-
-                div.appendChild(name);
-                div.appendChild(confidence);
-
-                detectionList.appendChild(div);
-
-            });
-
-        }
-
-    }
-
-    // Display results container
-    if (resultsContainer) {
-
-        resultsContainer.style.display = "block";
-
-    }
-
-    console.log("Detection Results:", result);
-
+    // Show results section
+    results.classList.remove("hidden");
 }
 
-// ==========================================
-// STATUS MESSAGE
-// ==========================================
-
-function showStatus(message, type) {
-
-    if (!statusText) return;
-
-    statusText.textContent = message;
-
-    statusText.className = "status " + type;
-
-}
 
 // ==========================================
-// API CONNECTION CHECK
+// CHECK BACKEND CONNECTION
 // ==========================================
 
-async function checkAPIConnection() {
+async function checkBackend() {
 
     try {
 
         const response = await fetch(`${API_URL}/health`);
 
-        const result = await response.json();
+        if (!response.ok) {
+            throw new Error("Backend is not responding.");
+        }
 
-        if (response.ok && result.success) {
+        const data = await response.json();
 
-            console.log("PPE Detection API Connected:", result);
-
-            showStatus("PPE Detection API connected successfully.", "success");
-
+        if (data.success) {
+            console.log("PPE Backend Connected Successfully!");
+            console.log("Model:", data.model || "YOLO26m");
         } else {
-
-            throw new Error("API health check failed.");
-
+            console.warn("Backend responded, but reports an issue.");
         }
 
     } catch (error) {
 
-        console.error("API Connection Error:", error);
+        console.error("Backend Connection Error:", error);
 
         showStatus(
-            "Unable to connect to PPE Detection API. Please try again.",
+            "Backend is unavailable. Please try again later.",
             "error"
         );
-
     }
-
 }
 
-// Check API when page loads
-checkAPIConnection();
+
+// ==========================================
+// INITIALIZE APPLICATION
+// ==========================================
+
+document.addEventListener("DOMContentLoaded", function () {
+
+    console.log("PPE Detection System Started");
+
+    checkBackend();
+});
