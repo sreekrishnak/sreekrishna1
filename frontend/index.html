@@ -1,0 +1,219 @@
+
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+
+    <title>PPE Vision AI | Detection Dashboard</title>
+
+    <!-- CSS -->
+    <link rel="stylesheet" href="./static/style.css">
+</head>
+
+<body>
+
+<header class="navbar">
+
+    <div class="brand">
+        <div class="logo">AI</div>
+
+        <div>
+            <h2>PPE Vision</h2>
+            <span>INTELLIGENT SAFETY SYSTEM</span>
+        </div>
+    </div>
+
+    <div class="model-status">
+        <span class="status-dot"></span>
+        YOLO26m GPU MODEL ACTIVE
+    </div>
+
+</header>
+
+
+<main class="dashboard">
+
+    <!-- Welcome Section -->
+    <section class="welcome">
+
+        <div>
+            <p class="eyebrow">AI POWERED SAFETY ANALYTICS</p>
+
+            <h1>PPE Detection Dashboard</h1>
+
+            <p>
+                Upload workplace images and automatically
+                identify personal protective equipment.
+            </p>
+        </div>
+
+        <div class="model-badge">YOLO26m</div>
+
+    </section>
+
+
+    <!-- Statistics Section -->
+    <section class="stats">
+
+        <div class="stat-card">
+            <span>Total Detections</span>
+            <h2 id="total">0</h2>
+            <small>Objects identified</small>
+        </div>
+
+        <div class="stat-card">
+            <span>PPE Categories</span>
+            <h2 id="categories">0</h2>
+            <small>Unique classes detected</small>
+        </div>
+
+        <div class="stat-card">
+            <span>Average Confidence</span>
+            <h2 id="average">0%</h2>
+            <small>Detection confidence</small>
+        </div>
+
+    </section>
+
+
+    <!-- Main Workspace -->
+    <section class="workspace">
+
+        <!-- Image Upload -->
+        <div class="panel">
+
+            <div class="panel-heading">
+                <h2>Upload Image</h2>
+                <span>IMAGE ANALYSIS</span>
+            </div>
+
+            <label
+                for="imageInput"
+                class="upload-area"
+                id="dropArea"
+            >
+
+                <div class="upload-icon">↑</div>
+
+                <h3>Upload your workplace image</h3>
+
+                <p>Drag and drop or click to browse</p>
+
+                <small>JPG, JPEG, PNG, WEBP</small>
+
+            </label>
+
+
+            <input
+                type="file"
+                id="imageInput"
+                accept=".jpg,.jpeg,.png,.webp"
+            >
+
+
+            <div class="preview-container">
+
+                <img
+                    id="previewImage"
+                    alt="Original image preview"
+                >
+
+            </div>
+
+
+            <button id="detectButton" disabled>
+                Run PPE Detection
+            </button>
+
+
+            <p id="status" role="status"></p>
+
+        </div>
+
+
+        <!-- Detection Output -->
+        <div class="panel">
+
+            <div class="panel-heading">
+                <h2>Detection Output</h2>
+                <span>AI RESULTS</span>
+            </div>
+
+
+            <div
+                class="result-placeholder"
+                id="placeholder"
+            >
+
+                <div class="upload-icon">✦</div>
+
+                <h3>Waiting for analysis</h3>
+
+                <p>Your annotated image will appear here.</p>
+
+            </div>
+
+
+            <img
+                id="resultImage"
+                alt="PPE detection output"
+            >
+
+
+            <a
+                id="downloadButton"
+                href="#"
+                download="ppe_detection_result.jpg"
+            >
+                Download Result
+            </a>
+
+        </div>
+
+    </section>
+
+
+    <!-- Detection Details -->
+    <section class="panel detection-panel">
+
+        <div class="panel-heading">
+
+            <h2>Detected PPE Objects</h2>
+
+            <span>CLASS-WISE ANALYSIS</span>
+
+        </div>
+
+
+        <div
+            id="detections"
+            class="detection-grid"
+        >
+
+            <p>No detections available yet.</p>
+
+        </div>
+
+    </section>
+
+</main>
+
+
+<!-- Footer -->
+<footer>
+
+    Intelligent Personal Protective Equipment Detection System
+
+    <br>
+
+    Powered by YOLO26m and PyTorch
+
+</footer>
+
+
+<!-- JavaScript -->
+<script src="./static/script.js"></script>
+
+</body>
+</html>

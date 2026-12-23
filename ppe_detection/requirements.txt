@@ -1,7 +1,8 @@
 
 flask
+flask-cors
 ultralytics
 opencv-python-headless
 numpy
-Pillow
+torch
 gunicorn
