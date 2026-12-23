@@ -1,0 +1,36 @@
+﻿# Python virtual environments
+myenv/
+venv/
+.venv/
+ppe_detection/myenv/
+
+# Python cache
+__pycache__/
+*.pyc
+
+# YOLO training outputs
+runs/
+ppe_detection/runs/
+
+# Datasets and archives
+datasets/
+dataset/
+ppe_detection/datasets/
+*.zip
+
+# Temporary files
+*.log
+.DS_Store
+
+# Ignore YOLO model weights by default
+*.pt
+
+# Allow the trained PPE model
+!ppe_detection/best.pt
+# Exclude datasets in project root
+/Eyoloppe_detectiontest_images/
+/PPE.v9-v5.coco/
+/ppe_dataset-Folder- ppe_dataset_2- Job 2.coco/
+/ppe_dataset-Uploaded on 12-08-26 at 3-47 pm- Job 2.coco/
+/ppe_new_dataset/
+/ppe_v2_temp/

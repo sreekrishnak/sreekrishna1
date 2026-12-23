@@ -1,0 +1,43 @@
+
+from pathlib import Path
+from collections import Counter
+
+dataset = Path(r"E:\yolo\ppe_detection\datasets\PPE_COMBINED_MERGED")
+
+classes = {
+    0: "Gloves",
+    1: "Helmet",
+    2: "Mask",
+    3: "Safety Vest",
+    4: "Shoe"
+}
+
+total = Counter()
+
+for split in ["train", "val", "test"]:
+
+    label_folder = dataset / "labels" / split
+    counts = Counter()
+
+    for file in label_folder.glob("*.txt"):
+        with open(file, "r") as f:
+            for line in f:
+                values = line.strip().split()
+
+                if values:
+                    class_id = int(values[0])
+                    counts[class_id] += 1
+
+    print(f"\n========== {split.upper()} ==========")
+
+    for cid, name in classes.items():
+        print(f"{name}: {counts[cid]}")
+
+    total.update(counts)
+
+print("\n========== FINAL ANNOTATION TOTAL ==========")
+
+for cid, name in classes.items():
+    print(f"{name}: {total[cid]}")
+
+print("\nTOTAL ANNOTATIONS:", sum(total.values()))
