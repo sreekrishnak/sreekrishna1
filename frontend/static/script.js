@@ -1,4 +1,4 @@
-
+const API_URL = "https://sree-krishna-ppe-detectionfrom-flask.onrender.com";
 // ==========================================
 // PPE VISION AI - FRONTEND
 // YOLO26m + FLASK
