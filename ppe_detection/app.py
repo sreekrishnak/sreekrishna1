@@ -1,12 +1,19 @@
+
 import os
 import io
 import base64
+from pathlib import Path
+
+import cv2
+import numpy as np
 
 from flask import Flask, request, jsonify
 from flask_cors import CORS
 from ultralytics import YOLO
-from PIL import Image
 
+# ==========================================
+# FLASK CONFIGURATION
+# ==========================================
 
 app = Flask(__name__)
 
@@ -21,31 +28,14 @@ CORS(
     }
 )
 
-# =====================================
+app.config["MAX_CONTENT_LENGTH"] = 4 * 1024 * 1024
+
+# ==========================================
 # MODEL CONFIGURATION
-# =====================================
+# ==========================================
 
-BASE_DIR = os.path.dirname(os.path.abspath(__file__))
-
-MODEL_PATH = os.path.join(BASE_DIR, "best.pt")
-
-if not os.path.exists(MODEL_PATH):
-    raise FileNotFoundError(
-        f"Model not found: {MODEL_PATH}"
-    )
-
-model = YOLO(MODEL_PATH)
-
-# Your original seven-class model:
-# 0 gloves
-# 1 helmet
-# 2 mask
-# 3 safety vest
-# 4 shoe
-# 5 glasses
-# 6 cap
-
-ALLOWED_CLASSES = [0, 1, 2, 3, 4]
+BASE_DIR = Path(__file__).resolve().parent
+MODEL_PATH = BASE_DIR / "best.pt"
 
 CLASS_NAMES = {
     0: "gloves",
@@ -55,101 +45,145 @@ CLASS_NAMES = {
     4: "shoe"
 }
 
+CONFIDENCE_THRESHOLD = 0.25
 
-# =====================================
-# HEALTH CHECK
-# =====================================
+# Load model
+try:
+    if not MODEL_PATH.exists():
+        raise FileNotFoundError(
+            f"Model file not found: {MODEL_PATH}"
+        )
+
+    model = YOLO(str(MODEL_PATH))
+    print("YOLO26m model loaded successfully!")
+
+except Exception as e:
+    model = None
+    print(f"Model loading error: {e}")
+
+
+# ==========================================
+# HOME / HEALTH CHECK
+# ==========================================
 
 @app.route("/", methods=["GET"])
 def home():
-
     return jsonify({
         "success": True,
         "message": "SafeVision AI PPE Detection API is running",
         "model": "YOLO26m",
         "device": "cpu"
-    })
+    }), 200
 
 
-@app.route("/health", methods=["GET"])
-def health():
+# ==========================================
+# PPE DETECTION API
+# ==========================================
 
-    return jsonify({
-        "success": True,
-        "status": "healthy"
-    })
-
-
-# =====================================
-# PPE DETECTION
-# =====================================
-
-@app.route("/detect", methods=["POST"])
+@app.route("/detect", methods=["POST", "OPTIONS"])
 def detect():
 
     try:
 
-        if "file" not in request.files:
-
+        # Check model
+        if model is None:
             return jsonify({
                 "success": False,
-                "error": "No image uploaded"
-            }), 400
+                "error": "YOLO model is not loaded"
+            }), 500
 
-        file = request.files["file"]
-
-        if file.filename == "":
-
+        # Check uploaded image
+        if "image" not in request.files:
             return jsonify({
                 "success": False,
-                "error": "No image selected"
+                "error": "No image uploaded. Use field name 'image'."
             }), 400
 
-        image = Image.open(file.stream).convert("RGB")
+        image_file = request.files["image"]
 
-        # YOLO PREDICTION
+        if image_file.filename == "":
+            return jsonify({
+                "success": False,
+                "error": "Please select an image"
+            }), 400
+
+        # Read image
+        image_bytes = image_file.read()
+
+        if not image_bytes:
+            return jsonify({
+                "success": False,
+                "error": "Uploaded image is empty"
+            }), 400
+
+        image_array = np.frombuffer(
+            image_bytes,
+            np.uint8
+        )
+
+        image = cv2.imdecode(
+            image_array,
+            cv2.IMREAD_COLOR
+        )
+
+        if image is None:
+            return jsonify({
+                "success": False,
+                "error": "Invalid image format"
+            }), 400
+
+        # ======================================
+        # RUN YOLO DETECTION
+        # ======================================
 
         results = model.predict(
             source=image,
-            conf=0.25,
-            imgsz=640,
+            conf=CONFIDENCE_THRESHOLD,
             device="cpu",
-            classes=ALLOWED_CLASSES,
             verbose=False
         )
 
         result = results[0]
 
-        # GET DETECTIONS
+        # ======================================
+        # EXTRACT DETECTIONS
+        # ======================================
 
         detections = []
 
-        for box in result.boxes:
+        if result.boxes is not None:
 
-            class_id = int(box.cls[0])
+            for box in result.boxes:
 
-            confidence = float(box.conf[0])
+                class_id = int(box.cls[0].item())
+                confidence = float(box.conf[0].item())
 
-            detections.append({
+                coordinates = (
+                    box.xyxy[0]
+                    .cpu()
+                    .numpy()
+                    .astype(int)
+                    .tolist()
+                )
 
-                "class_id": class_id,
-
-                "class_name": CLASS_NAMES.get(
+                class_name = CLASS_NAMES.get(
                     class_id,
-                    "unknown"
-                ),
+                    result.names.get(class_id, f"class_{class_id}")
+                )
 
-                "confidence": round(confidence, 4)
+                detections.append({
+                    "class_id": class_id,
+                    "class_name": class_name,
+                    "name": class_name,
+                    "confidence": round(confidence, 4),
+                    "box": coordinates
+                })
 
-            })
-
-        # DRAW BOUNDING BOXES
+        # ======================================
+        # GENERATE ANNOTATED IMAGE
+        # ======================================
 
         annotated_image = result.plot()
-
-        # CONVERT IMAGE TO BASE64
-
-        import cv2
 
         success, encoded_image = cv2.imencode(
             ".jpg",
@@ -157,48 +191,75 @@ def detect():
         )
 
         if not success:
-
-            raise RuntimeError(
-                "Unable to encode detection image"
-            )
+            return jsonify({
+                "success": False,
+                "error": "Could not encode detected image"
+            }), 500
 
         image_base64 = base64.b64encode(
             encoded_image.tobytes()
         ).decode("utf-8")
 
+        # ======================================
+        # RETURN JSON RESPONSE
+        # ======================================
+
         return jsonify({
-
             "success": True,
-
-            "detections": detections,
-
+            "message": "PPE detection completed successfully",
+            "model": "YOLO26m",
+            "device": "cpu",
             "total_detections": len(detections),
-
-            "annotated_image":
-                "data:image/jpeg;base64," + image_base64
-
-        })
+            "detections": detections,
+            "image": image_base64,
+            "image_base64": image_base64
+        }), 200
 
     except Exception as e:
 
-        app.logger.exception("Detection failed")
+        app.logger.exception("Detection error")
 
         return jsonify({
-
             "success": False,
-
-            "error": str(e)
-
+            "error": str(e),
+            "message": "PPE detection failed"
         }), 500
 
 
-# =====================================
-# START SERVER
-# =====================================
+# ==========================================
+# FILE SIZE ERROR HANDLER
+# ==========================================
+
+@app.errorhandler(413)
+def file_too_large(error):
+    return jsonify({
+        "success": False,
+        "error": "Image size exceeds 4 MB limit"
+    }), 413
+
+
+# ==========================================
+# GLOBAL ERROR HANDLER
+# ==========================================
+
+@app.errorhandler(500)
+def internal_server_error(error):
+    return jsonify({
+        "success": False,
+        "error": "Internal server error"
+    }), 500
+
+
+# ==========================================
+# RUN APPLICATION
+# ==========================================
 
 if __name__ == "__main__":
 
+    port = int(os.environ.get("PORT", 5000))
+
     app.run(
         host="0.0.0.0",
-        port=int(os.environ.get("PORT", 5000))
+        port=port,
+        debug=False
     )
