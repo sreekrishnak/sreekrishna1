@@ -16,6 +16,12 @@ from ultralytics import YOLO
 # ==========================================
 
 app = Flask(__name__)
+@app.route("/health", methods=["GET"])
+def health():
+    return {
+        "success": True,
+        "message": "PPE Detection API is healthy"
+    }, 200
 
 CORS(
     app,
